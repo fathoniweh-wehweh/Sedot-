@@ -1,0 +1,60 @@
+name: Update dari Zip
+
+on:
+  push:
+    paths:
+      - '*.zip'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-dari-zip
+
+jobs:
+  ekstrak:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ambil isi repo
+        uses: actions/checkout@v4
+
+      - name: Ekstrak Zip ke repo
+        run: |
+          set -euo pipefail
+          mapfile -t daftar < <(find . -maxdepth 1 -type f -name '*.zip' | sort -V)
+          if [ ${#daftar[@]} -eq 0 ]; then
+            echo "Tidak ada file Zip."
+            exit 0
+          fi
+
+          for zip in "${daftar[@]}"; do
+            echo "Memproses $zip"
+            tmp=$(mktemp -d)
+            unzip -q "$zip" -d "$tmp"
+            rm -rf "$tmp/__MACOSX"
+
+            # Kalau isi Zip terbungkus satu folder, ambil isinya saja
+            sumber="$tmp"
+            isi=$(find "$tmp" -mindepth 1 -maxdepth 1)
+            if [ "$(echo "$isi" | wc -l)" -eq 1 ] && [ -d "$isi" ] && [ "$(basename "$isi")" != ".github" ]; then
+              sumber="$isi"
+            fi
+
+            # .git dan .github tidak ikut ditimpa
+            tar -C "$sumber" --exclude=./.git --exclude=./.github -cf - . | tar -xf -
+            rm -f "$zip"
+            rm -rf "$tmp"
+          done
+
+      - name: Simpan perubahan
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Tidak ada perubahan."
+          else
+            git commit -m "Update aplikasi dari Zip"
+            git push
+          fi
