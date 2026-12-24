@@ -20,6 +20,8 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
+import android.webkit.WebStorage
+import java.io.ByteArrayInputStream
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
@@ -51,7 +53,10 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         const val DEFAULT_TITLE = "Tab baru"
-        const val HOME = "https://www.google.com"
+        const val HOME = "https://duckduckgo.com"
+        val ADS = listOf("doubleclick.net", "googlesyndication.com", "googleadservices.com", "google-analytics.com",
+            "adnxs.com", "taboola.com", "outbrain.com", "criteo.com", "popads.net", "popcash.net",
+            "propellerads.com", "adsterra.com", "exoclick.com", "amazon-adsystem.com", "scorecardresearch.com")
         const val SEL = 0xFFCFE0FF.toInt()
         const val UNSEL = 0xFFEEEEEE.toInt()
         val EXTS = listOf(".mp4", ".webm", ".m3u8", ".mkv", ".mov", ".m4v")
@@ -81,6 +86,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Downloads.init(applicationContext)
+        wipe()
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -148,13 +154,14 @@ class MainActivity : AppCompatActivity() {
         wv.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
+            cacheMode = WebSettings.LOAD_NO_CACHE
             loadWithOverviewMode = true
             useWideViewPort = true
             builtInZoomControls = true
             displayZoomControls = false
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
         }
-        CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(wv, false)
         val tab = Tab(wv)
 
         val chip = LinearLayout(this).apply {
@@ -212,6 +219,9 @@ class MainActivity : AppCompatActivity() {
 
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
                 val u = r.url.toString()
+                val h = r.url.host ?: ""
+                if (!r.isForMainFrame && ADS.any { h == it || h.endsWith(".$it") })
+                    return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
                 if (looksLikeMedia(u)) runOnUiThread { addMedia(tab, u) }
                 return null
             }
@@ -329,8 +339,9 @@ class MainActivity : AppCompatActivity() {
         val t = current ?: return
         val list = t.media.toList()
         val b = AlertDialog.Builder(this).setTitle("Video terdeteksi (${list.size})")
+        b.setPositiveButton("Unduh halaman ini") { _, _ -> confirmLegal { startDl(t, t.url) } }
         if (list.isEmpty()) {
-            b.setMessage("Belum ada video terdeteksi. Putar videonya dulu di halaman, lalu buka lagi.\n\nCatatan: YouTube tidak didukung.")
+            b.setMessage("Tekan Unduh halaman ini. Untuk TikTok/Instagram, buka dulu halaman videonya.")
         } else {
             b.setItems(list.map { labelFor(it) }.toTypedArray()) { _, i ->
                 confirmLegal { startDl(t, list[i]) }
@@ -351,21 +362,10 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "YouTube tidak didukung.", Toast.LENGTH_SHORT).show()
             return
         }
-        val base = if (t.title.isBlank() || t.title == DEFAULT_TITLE) {
-            Uri.parse(url).lastPathSegment?.substringBeforeLast('.') ?: "video"
-        } else t.title
-        Downloads.start(
-            this, url, t.url.ifBlank { null },
-            CookieManager.getInstance().getCookie(url),
-            t.web.settings.userAgentString, cleanName(base)
-        )
+        if (!url.startsWith("http")) return
+        Downloads.start(this, url, if (url == t.url) null else t.url.ifBlank { null })
         Toast.makeText(this, "Unduhan dimulai", Toast.LENGTH_SHORT).show()
         showDownloads()
-    }
-
-    private fun cleanName(s: String): String {
-        val c = s.replace(Regex("[\\\\/:*?\"<>|\\n\\r\\t]"), "_").trim().take(80).trim()
-        return if (c.isEmpty()) "video" else c
     }
 
     private fun showDownloads() {
@@ -382,7 +382,7 @@ class MainActivity : AppCompatActivity() {
             for (item in Downloads.items.reversed()) list.addView(row(item) { render() })
         }
         val dlg = AlertDialog.Builder(this)
-            .setTitle("Unduhan • ${Downloads.segments} segmen")
+            .setTitle("Unduhan")
             .setView(sv)
             .setNegativeButton("Tutup", null)
             .create()
@@ -424,12 +424,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun showMenu(anchor: View) {
         val pm = PopupMenu(this, anchor)
-        pm.menu.add(0, 1, 0, "Jumlah segmen (${Downloads.segments})")
+        pm.menu.add(0, 1, 0, "Perbarui yt-dlp")
         pm.menu.add(0, 2, 1, "Unduhan")
         pm.menu.add(0, 3, 2, "Legalitas & tentang")
         pm.setOnMenuItemClickListener {
             when (it.itemId) {
-                1 -> pickSegments()
+                1 -> Downloads.update { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
                 2 -> showDownloads()
                 3 -> AlertDialog.Builder(this).setTitle("Legalitas")
                     .setMessage(LEGAL).setPositiveButton("OK", null).show()
@@ -439,16 +439,10 @@ class MainActivity : AppCompatActivity() {
         pm.show()
     }
 
-    private fun pickSegments() {
-        val opts = intArrayOf(4, 8, 12, 16)
-        val sel = opts.indexOf(Downloads.segments).coerceAtLeast(0)
-        AlertDialog.Builder(this)
-            .setTitle("Jumlah segmen unduhan")
-            .setSingleChoiceItems(opts.map { "$it segmen" }.toTypedArray(), sel) { d, i ->
-                Downloads.setSegments(opts[i])
-                d.dismiss()
-            }
-            .show()
+    private fun wipe() {
+        CookieManager.getInstance().removeAllCookies(null)
+        WebStorage.getInstance().deleteAllData()
+        WebView(this).apply { clearCache(true); destroy() }
     }
 
     // ---------- Navigasi ----------
@@ -459,7 +453,7 @@ class MainActivity : AppCompatActivity() {
         val u = when {
             s.startsWith("http://") || s.startsWith("https://") -> s
             !s.contains(' ') && s.contains('.') -> "https://$s"
-            else -> "https://www.google.com/search?q=" + URLEncoder.encode(s, "UTF-8")
+            else -> "https://duckduckgo.com/?q=" + URLEncoder.encode(s, "UTF-8")
         }
         current?.web?.loadUrl(u)
         urlBar.clearFocus()
@@ -480,6 +474,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         Downloads.listener = null
         tabs.forEach { it.web.destroy() }
+        if (isFinishing) wipe()
         super.onDestroy()
     }
 }
