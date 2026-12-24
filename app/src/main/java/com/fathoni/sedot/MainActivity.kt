@@ -54,9 +54,6 @@ class MainActivity : AppCompatActivity() {
     companion object {
         const val DEFAULT_TITLE = "Tab baru"
         const val HOME = "https://duckduckgo.com"
-        val ADS = listOf("doubleclick.net", "googlesyndication.com", "googleadservices.com", "google-analytics.com",
-            "adnxs.com", "taboola.com", "outbrain.com", "criteo.com", "popads.net", "popcash.net",
-            "propellerads.com", "adsterra.com", "exoclick.com", "amazon-adsystem.com", "scorecardresearch.com")
         const val SEL = 0xFFCFE0FF.toInt()
         const val UNSEL = 0xFFEEEEEE.toInt()
         val EXTS = listOf(".mp4", ".webm", ".m3u8", ".mkv", ".mov", ".m4v")
@@ -86,6 +83,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Downloads.init(applicationContext)
+        AdBlock.load(applicationContext)
         wipe()
 
         val root = LinearLayout(this).apply {
@@ -192,6 +190,7 @@ class MainActivity : AppCompatActivity() {
         wv.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                 val s = r.url.scheme ?: return true
+                if (AdBlock.blocked(r.url.host ?: "")) return true
                 return !(s == "http" || s == "https")
             }
 
@@ -213,6 +212,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun onPageFinished(v: WebView, u: String) {
+                v.evaluateJavascript(AdBlock.JS, null)
                 scan(tab)
                 ui.postDelayed({ scan(tab) }, 3000)
             }
@@ -220,7 +220,7 @@ class MainActivity : AppCompatActivity() {
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
                 val u = r.url.toString()
                 val h = r.url.host ?: ""
-                if (!r.isForMainFrame && ADS.any { h == it || h.endsWith(".$it") })
+                if (!r.isForMainFrame && AdBlock.blocked(h))
                     return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
                 if (looksLikeMedia(u)) runOnUiThread { addMedia(tab, u) }
                 return null

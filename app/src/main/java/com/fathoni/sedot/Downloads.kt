@@ -69,8 +69,10 @@ object Downloads {
             val r = YoutubeDLRequest(item.url)
             r.addOption("--no-playlist")
             r.addOption("--no-mtime")
-            r.addOption("-f", "bv*[height<=1080]+ba/b[height<=1080]/b")
+            r.addOption("-f", "bv*+ba/b")
+            r.addOption("-S", "vcodec:h264,res:1080,acodec:aac")
             r.addOption("--merge-output-format", "mp4")
+            r.addOption("--recode-video", "mp4")
             r.addOption("-o", dir.absolutePath + "/%(title).60B.%(ext)s")
             item.referer?.let { r.addOption("--referer", it) }
             if (item.state == St.CANCELED) return
