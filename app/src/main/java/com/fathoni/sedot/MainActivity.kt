@@ -60,15 +60,15 @@ class MainActivity : AppCompatActivity() {
         const val SEL = 0xFFCFE0FF.toInt()
         const val UNSEL = 0xFFEEEEEE.toInt()
         val EXTS = listOf(".mp4", ".webm", ".m3u8", ".mkv", ".mov", ".m4v")
-        val BLOCKED = listOf("youtube.com", "youtu.be", "googlevideo.com", "youtube-nocookie.com")
+        val BLOCKED = emptyList<String>()
         const val JS = "(function(){var r=[];document.querySelectorAll('video,audio,source').forEach(function(e){" +
             "var s=e.currentSrc||e.src;if(s&&s.indexOf('http')===0)r.push(s)});return JSON.stringify(r)})()"
-        const val LEGAL = "Mengunduh video bisa melanggar hak cipta dan ketentuan layanan situs asalnya.\n\n" +
-            "Gunakan hanya untuk video milikmu sendiri atau yang pemiliknya sudah memberi izin " +
-            "(misalnya file sumber untuk kampanye clipping).\n\n" +
-            "Jangan mengunggah ulang atau menyebarkan video yang tidak untuk publik. " +
-            "Semua tanggung jawab ada padamu sebagai pengguna.\n\n" +
-            "Aplikasi ini tidak mendukung YouTube. Minta file sumber ke kreator."
+        const val LEGAL = "HANYA UNTUK PEMAKAIAN PRIBADI. DILARANG DIPUBLIKASIKAN.\n\n" +
+            "Jangan unggah ulang, sebarkan, atau jual video unduhan, termasuk potongan (clip), " +
+            "tanpa izin pemiliknya.\n\n" +
+            "Mengunduh juga bisa melanggar ketentuan situs asalnya (termasuk YouTube). " +
+            "Pelanggaran hak cipta bisa membuat video dihapus, akun diblokir, atau dituntut. " +
+            "Semua risiko ditanggung pengguna."
     }
 
     private val tabs = mutableListOf<Tab>()
@@ -341,7 +341,7 @@ class MainActivity : AppCompatActivity() {
         val b = AlertDialog.Builder(this).setTitle("Video terdeteksi (${list.size})")
         b.setPositiveButton("Unduh halaman ini") { _, _ -> confirmLegal { startDl(t, t.url) } }
         if (list.isEmpty()) {
-            b.setMessage("Tekan Unduh halaman ini. Untuk TikTok/Instagram, buka dulu halaman videonya.")
+            b.setMessage("Tekan Unduh halaman ini. Untuk YouTube/TikTok/Instagram, buka dulu halaman videonya.")
         } else {
             b.setItems(list.map { labelFor(it) }.toTypedArray()) { _, i ->
                 confirmLegal { startDl(t, list[i]) }
